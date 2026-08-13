@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenStreetMap 거리 측정</title>
+  <style>
+    *{box-sizing:border-box} body{margin:0;background:#f3f7f5;color:#21342d;font-family:Arial,"Malgun Gothic",sans-serif}
+    main{width:min(680px,calc(100% - 32px));margin:48px auto} h1{margin:0 0 8px;font-size:30px} .sub{color:#64756f;margin:0 0 24px;line-height:1.55}
+    .card{background:#fff;border:1px solid #dce6e2;border-radius:16px;padding:24px;box-shadow:0 12px 32px #174b3a0c}
+    .field+ .field{margin-top:24px} label{display:block;font-weight:700;margin-bottom:8px}.row{display:flex;gap:9px}input,select,button{font:inherit;border-radius:9px}
+    input,select{width:100%;height:44px;border:1px solid #c7d5d0;padding:0 12px;background:#fff}select{margin-top:9px}.search{width:90px;border:0;background:#dceae5;color:#174b3a;font-weight:700;cursor:pointer}
+    .hint{font-size:12px;color:#74837e;min-height:18px;margin:7px 0 0}.calculate{width:100%;height:48px;margin-top:18px;border:0;background:#13795b;color:#fff;font-weight:700;cursor:pointer}
+    button:disabled{opacity:.55;cursor:wait}.result{text-align:center;background:#e7f4ef;border-radius:15px;margin-top:18px;padding:20px}.caption{font-size:13px;color:#667871}.distance{font-size:34px;font-weight:800;color:#105b45;margin:5px 0}
+    #mapLink{display:none;color:#0c6d50;font-weight:700}.foot{text-align:center;color:#7b8984;font-size:11px;margin-top:18px}.foot a{color:inherit}@media(max-width:520px){main{margin:24px auto}.card{padding:18px}}
+  </style>
+</head>
+<body><main>
+  <h1>두 장소 사이 거리</h1>
+  <p class="sub">OpenStreetMap에서 실제 장소를 확인한 뒤 두 좌표 사이의 직선거리를 계산합니다.</p>
+  <section class="card">
+    <div class="field"><label for="startInput">출발지</label><div class="row"><input id="startInput" placeholder="예: 서울역"><button class="search" data-side="start">조회</button></div><select id="startResults" hidden></select><p class="hint" id="startHint">장소를 입력한 뒤 조회해 주세요.</p></div>
+    <div class="field"><label for="endInput">도착지</label><div class="row"><input id="endInput" placeholder="예: 부산역"><button class="search" data-side="end">조회</button></div><select id="endResults" hidden></select><p class="hint" id="endHint">장소를 입력한 뒤 조회해 주세요.</p></div>
+  </section>
+  <button class="calculate" id="calculate">거리 계산</button>
+  <section class="result"><div class="caption">총거리</div><div class="distance" id="distance">— km</div><a id="mapLink" target="_blank" rel="noopener">지도에서 보기</a></section>
+  <p class="foot">장소 데이터 © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap 기여자</a> · <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank">Nominatim 사용 정책</a></p>
+</main><script>
+const selected={start:null,end:null};
+async function search(side,button){const input=document.getElementById(side+'Input'),select=document.getElementById(side+'Results'),hint=document.getElementById(side+'Hint'),q=input.value.trim();if(!q){hint.textContent='장소명을 입력해 주세요.';return}button.disabled=true;hint.textContent='OpenStreetMap에서 조회 중…';selected[side]=null;select.hidden=true;try{const response=await fetch('/api/search?q='+encodeURIComponent(q)),data=await response.json();if(!response.ok)throw new Error(data.error||'조회 실패');if(!data.places.length){hint.textContent='검색 결과가 없습니다. 더 구체적으로 입력해 주세요.';return}select.innerHTML='';data.places.forEach((place,i)=>{const option=document.createElement('option');option.value=i;option.textContent=place.name;select.append(option)});select._places=data.places;select.hidden=false;selected[side]=data.places[0];hint.textContent='✓ 실제 장소가 확인되었습니다.'}catch(error){hint.textContent=error.message}finally{button.disabled=false}}
+document.querySelectorAll('.search').forEach(button=>button.onclick=()=>search(button.dataset.side,button));
+['start','end'].forEach(side=>{const input=document.getElementById(side+'Input'),select=document.getElementById(side+'Results');input.addEventListener('input',()=>{selected[side]=null;select.hidden=true;document.getElementById(side+'Hint').textContent='입력 내용이 바뀌었습니다. 다시 조회해 주세요.'});input.addEventListener('keydown',event=>{if(event.key==='Enter')document.querySelector(`[data-side="${side}"]`).click()});select.addEventListener('change',()=>{selected[side]=select._places[Number(select.value)]})});
+function haversine(a,b){const r=6371.0088,toRad=n=>n*Math.PI/180,dLat=toRad(b.lat-a.lat),dLon=toRad(b.lon-a.lon),lat1=toRad(a.lat),lat2=toRad(b.lat);const v=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;return r*2*Math.atan2(Math.sqrt(v),Math.sqrt(1-v))}
+document.getElementById('calculate').onclick=()=>{const a=selected.start,b=selected.end;if(!a||!b){alert('출발지와 도착지를 모두 조회하고 검색 결과를 선택해 주세요.');return}document.getElementById('distance').textContent=haversine(a,b).toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2})+' km';const link=document.getElementById('mapLink'),route=`${a.lat},${a.lon};${b.lat},${b.lon}`;link.href='https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route='+encodeURIComponent(route);link.style.display='inline'};
+</script></body></html>
